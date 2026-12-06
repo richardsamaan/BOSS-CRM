@@ -2978,6 +2978,33 @@ function runLookup(inputId, resultId){
     (c.whatsappNumber||'').toLowerCase() === q
   );
   resultEl.style.display = 'block';
+  if(!match && inputId === 'searchInput'){
+    // Manager search: no exact number/ID match — also look by name or partial number/ID
+    const qq = q.replace(/\s+/g,'');
+    const hits = customers.filter(c=>{
+      const hay = [c.id,c.title,c.name,c.lastName,c.name+' '+c.lastName,c.phone,c.whatsapp].join(' ').toLowerCase();
+      return hay.includes(q) || hay.replace(/\s+/g,'').includes(qq);
+    }).slice(0, 8);
+    if(hits.length){
+      resultEl.className = 'lookup-result found';
+      resultEl.innerHTML = `${hits.length} possible match${hits.length===1?'':'es'} — tap one to open:`;
+      hits.forEach(c=>{
+        const b = document.createElement('button');
+        b.className = 'btn-text';
+        b.style.cssText = 'display:block;text-align:left;width:100%;margin-top:4px;';
+        b.textContent = `${[c.title,c.name,c.lastName].filter(Boolean).join(' ')} — ${c.id || 'no POS ID'} · ${c.whatsapp || '—'}`;
+        b.onclick = ()=>{ document.getElementById('mainPanel').style.display = 'block'; loadIntoForm(c.recordKey); };
+        resultEl.appendChild(b);
+      });
+      const nb = document.createElement('button');
+      nb.className = 'btn-text';
+      nb.style.cssText = 'display:block;margin-top:8px;';
+      nb.textContent = 'None of these — create new client →';
+      nb.onclick = ()=> startNewFromLookup(inputEl.value.trim());
+      resultEl.appendChild(nb);
+      return;
+    }
+  }
   if(match){
     resultEl.className = 'lookup-result found';
     resultEl.textContent = `Found: ${match.name} ${match.lastName||''} (${match.id || 'no POS ID yet'}) — record opened.`;
@@ -3002,10 +3029,27 @@ function startNewFromLookup(value){
   const mr = document.getElementById('masterLookupResult');
   if(mr) mr.style.display = 'none';
   // guess whether it looks like a customer ID or a WhatsApp number
-  if(/^\d[\d\s+]*$/.test(value)){
-    document.getElementById('f_whatsapp').value = value.replace(/^\+?\d{1,4}\s*/, '');
+  if(/^\d[\d\s+]*$/.test(value) || /^\+\d[\d\s]*$/.test(value)){
+    // Keep the FULL number. Only split off a country code when it is clearly one
+    // (typed with + or 00, or a full 973 number) — never chop digits off a local number.
+    let digits = value.replace(/[\s+]/g,'');
+    let hasPlus = value.trim().startsWith('+');
+    if(!hasPlus && digits.startsWith('00')){ hasPlus = true; digits = digits.slice(2); }
+    if(!hasPlus && digits.startsWith('973') && digits.length === 11) hasPlus = true;
+    let number = digits;
+    if(hasPlus){
+      const dials = Array.from(new Set(GULF_CODES.concat(ALL_CODES).map(x=>x[1].replace('+',''))));
+      let best = '';
+      dials.forEach(d=>{ if(digits.startsWith(d) && d.length > best.length) best = d; });
+      if(best && digits.length > best.length){
+        document.getElementById('f_whatsappCode').value = '+' + best;
+        number = digits.slice(best.length);
+      }
+    }
+    document.getElementById('f_whatsapp').value = number;
   } else if(value){
-    document.getElementById('f_id').value = value;
+    if(/\d/.test(value)) document.getElementById('f_id').value = value;
+    else document.getElementById('f_name').value = value;
   }
 }
 

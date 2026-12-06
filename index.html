@@ -883,6 +883,12 @@
     <div class="sidebar" id="masterSidebar" style="display:none;">
       <input type="text" class="search-input" id="searchInput" placeholder="Search name, phone, or ID">
       <button class="btn-primary" style="width:100%;margin-bottom:14px;" id="newClientBtn">+ New client</button>
+      <div id="masterLookupBox" style="display:none;margin-bottom:14px;padding:12px;background:var(--paper);border-left:3px solid var(--gold);border-radius:1px;">
+        <div style="font-size:11.5px;color:var(--grey);margin-bottom:8px;line-height:1.5;">Check first: enter the customer's WhatsApp number or Customer ID to see if they're already on file.</div>
+        <input type="text" class="search-input" id="masterLookupInput" placeholder="WhatsApp number or Customer ID" style="margin-bottom:8px;">
+        <button class="btn-primary" style="width:100%;" id="masterLookupBtn">Check</button>
+        <div class="lookup-result" id="masterLookupResult" style="display:none;"></div>
+      </div>
       <button class="list-toggle-btn" id="clientListToggleBtn">
         <span class="sym" id="clientListToggleSym">▸</span> Client list (<span id="clientListCount">0</span>)
       </button>
@@ -2960,12 +2966,15 @@ function renderList(){
 }
 
 /* ---- Staff search-first lookup ---- */
-document.getElementById('lookupBtn').addEventListener('click', runLookup);
-document.getElementById('lookupInput').addEventListener('keydown', e=>{ if(e.key==='Enter') runLookup(); });
+document.getElementById('lookupBtn').addEventListener('click', ()=> runLookup('lookupInput','lookupResult'));
+document.getElementById('lookupInput').addEventListener('keydown', e=>{ if(e.key==='Enter') runLookup('lookupInput','lookupResult'); });
+document.getElementById('masterLookupBtn').addEventListener('click', ()=> runLookup('masterLookupInput','masterLookupResult'));
+document.getElementById('masterLookupInput').addEventListener('keydown', e=>{ if(e.key==='Enter') runLookup('masterLookupInput','masterLookupResult'); });
 
-function runLookup(){
-  const q = document.getElementById('lookupInput').value.trim().toLowerCase();
-  const resultEl = document.getElementById('lookupResult');
+function runLookup(inputId, resultId){
+  const inputEl = document.getElementById(inputId);
+  const q = inputEl.value.trim().toLowerCase();
+  const resultEl = document.getElementById(resultId);
   if(!q){ return; }
   const match = customers.find(c =>
     (c.id||'').toLowerCase() === q ||
@@ -2975,16 +2984,16 @@ function runLookup(){
   resultEl.style.display = 'block';
   if(match){
     resultEl.className = 'lookup-result found';
-    resultEl.textContent = `Found: ${match.name} ${match.lastName||''} (${match.id || 'no POS ID yet'}) — record opened below.`;
+    resultEl.textContent = `Found: ${match.name} ${match.lastName||''} (${match.id || 'no POS ID yet'}) — record opened.`;
     document.getElementById('mainPanel').style.display = 'block';
     loadIntoForm(match.recordKey);
   } else {
     resultEl.className = 'lookup-result notfound';
-    resultEl.innerHTML = `No existing record for "${escapeHtml(document.getElementById('lookupInput').value.trim())}". `;
+    resultEl.innerHTML = `No existing record for "${escapeHtml(inputEl.value.trim())}". `;
     const btn = document.createElement('button');
     btn.className = 'btn-text';
     btn.textContent = 'Create new client with this info →';
-    btn.onclick = ()=> startNewFromLookup(document.getElementById('lookupInput').value.trim());
+    btn.onclick = ()=> startNewFromLookup(inputEl.value.trim());
     resultEl.appendChild(btn);
   }
 }
@@ -2992,6 +3001,8 @@ function runLookup(){
 function startNewFromLookup(value){
   document.getElementById('mainPanel').style.display = 'block';
   resetForm();
+  const mb = document.getElementById('masterLookupBox');
+  if(mb) mb.style.display = 'none';
   // guess whether it looks like a customer ID or a WhatsApp number
   if(/^\d[\d\s+]*$/.test(value)){
     document.getElementById('f_whatsapp').value = value.replace(/^\+?\d{1,4}\s*/, '');
@@ -3128,6 +3139,12 @@ async function saveClient(){
     }
   }
   idEl.classList.remove('err');
+
+  if(!existingRecord){
+    const waKey = (document.getElementById('f_whatsappCode').value + whatsapp).replace(/\D/g,'');
+    const waDupe = customers.find(c => ((c.whatsappCode||'') + (c.whatsappNumber||'')).replace(/\D/g,'') === waKey);
+    if(waDupe && !confirm(`A client with this WhatsApp number is already on file: ${[waDupe.title,waDupe.name,waDupe.lastName].filter(Boolean).join(' ')||'unnamed'}. Add a new record anyway?`)) return;
+  }
 
   const measurements = {};
   UPPER_FIELDS.concat(BOTTOM_FIELDS).forEach(([k])=>{
@@ -4489,6 +4506,11 @@ document.getElementById('newClientBtn').addEventListener('click', ()=>{
   resetForm();
   document.getElementById('searchInput').value = '';
   setClientListOpen(false);
+  const box = document.getElementById('masterLookupBox');
+  box.style.display = 'block';
+  document.getElementById('masterLookupInput').value = '';
+  document.getElementById('masterLookupResult').style.display = 'none';
+  document.getElementById('masterLookupInput').focus();
 });
 document.getElementById('clientListToggleBtn').addEventListener('click', ()=>{
   const isOpen = document.getElementById('clientList').style.display !== 'none';
